@@ -87,7 +87,7 @@
 
       .item-card.active-item { background: #ffffff !important; border-color: #ffffff !important; opacity: 1 !important; }
       .item-card.active-item span { color: #000000 !important; font-weight: 600 !important; }
-      .item-card.active-item img { -webkit-filter: brightness(0); filter: brightness(0); }
+      .item-card.active-item img { -webkit-filter: none; filter: none; }
 
       /* --- HORIZONTAL MOVIE CARDS (poster left, name right, duration badge) ---
          MOVIE_COLUMNS (code below) decides the cards per row: 1 = ONE long
@@ -111,7 +111,7 @@
       .item-card.s-card .h-sub { font-size: 14px; margin-top: 10px; color: #888888; }
       .item-card.s-card .h-go { font-size: 30px; color: #888888; margin: 0 10px 0 6px; }
       .h-thumb { width: 33%; min-width: 33%; height: 100%; position: relative; background: #161616; border: 1px solid #222; border-radius: 6px; overflow: hidden; flex-shrink: 0; }
-      .item-card .h-thumb img { max-width: none; max-height: none; width: 100%; height: 100%; object-fit: cover; margin-bottom: 0; display: block; }
+      .item-card .h-thumb img { max-width: none; max-height: none; width: 100%; height: 100%; object-fit: contain; margin-bottom: 0; display: block; }
       .h-info { flex: 1; min-width: 0; padding: 4px 0 4px 12px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; overflow: hidden; }
       .item-card .h-name { font-size: 16px; font-weight: 400; text-align: left; color: #ccc; white-space: normal; width: 100%; display: block; line-height: 1.25; max-height: 75px; overflow: hidden; }
       .item-card .h-sub { font-size: 12px; color: #777; margin-top: 8px; width: 100%; }
@@ -184,8 +184,7 @@
         </div>
 
         <div class="category-container" id="categoryContainer">
-            <button class="cat-btn active" onclick="switchCategory('All', this)">All</button>
-            <button class="cat-btn" onclick="switchCategory('Bangla', this)">Bangla</button>
+            <button class="cat-btn active" onclick="switchCategory('Bangla', this)">Bangla</button>
             <button class="cat-btn" onclick="switchCategory('Sports', this)">Sports</button>
             <button class="cat-btn" onclick="switchCategory('Geography', this)">Geography</button>
             <button class="cat-btn" onclick="switchCategory('Cartoon', this)">Cartoon</button>
@@ -330,8 +329,8 @@
         catNext: [417],     // >> fast forward -> next section
         pause: [19, 179],   // Pause button -> pause / play
         play: [415],        // Play button  -> play
-        seekBack: [424, 177], // |<<  -> 5 seconds back
-        seekFwd: [425, 176]   // >>|  -> 5 seconds forward
+        seekBack: [424, 177], // |<<  -> 10 seconds back
+        seekFwd: [425, 176]   // >>|  -> 10 seconds forward
       };
       /* Caption / subtitle cycling button:
          Press once -> first subtitle language on, press again -> next language, ...
@@ -524,7 +523,7 @@ var HORIZONTAL_CATS = [
       var currentCatIndex = 0;
 
       // NEW: series browsing state
-      var currentCatName = 'All';   // name of the section that is open now
+      var currentCatName = 'Bangla';   // name of the section that is open now
       var currentSeries = null;    // series="..." value that is open now (null = list / normal section)
       var catIsSeries = false;     // true when the open section shows series cards
       var gridItems = [];          // what the grid shows: {kind:"item", item} or {kind:"series", ...}
@@ -738,7 +737,7 @@ var HORIZONTAL_CATS = [
         masterItems = items;
         hideStatus();
         if (!silent) {
-          switchCategory('All', document.querySelector('.cat-btn.active'));
+          switchCategory('Bangla', document.querySelector('.cat-btn.active'));
         } else if (text !== previous) {
           refreshCurrentView();   // the Gist really changed -> quietly rebuild the OPEN view
         }
@@ -1264,6 +1263,19 @@ var HORIZONTAL_CATS = [
         m = u.match(/dailymotion\.com\/(?:embed\/)?video\/([A-Za-z0-9]+)/);
         if (m) return { type: "embed", src: "https://www.dailymotion.com/embed/video/" + m[1] + "?autoplay=1" };
 
+        // NEW: any other link with |SUBTITLE_URL at the end (e.g. .../index.m3u8|https://site/en.vtt)
+        // -> the stream part is resolved normally and the subtitle is attached to it
+        if (u.indexOf("|") !== -1) {
+          var ps = u.split("|");
+          if (ps.length === 2 && ps[0] && ps[1]) {
+            var psRes = resolveSource(ps[0]);
+            if (psRes && psRes.type !== "unsupported" && psRes.type !== "embed") {
+              if (!psRes.subtitle) { psRes.subtitle = ps[1]; }
+              return psRes;
+            }
+          }
+        }
+
         // others
         if (/\.mpd(\?|$)/i.test(u)) return { type: "unsupported" };
         if (/m3u8/i.test(u)) return { type: "hls", src: u };
@@ -1379,7 +1391,7 @@ var HORIZONTAL_CATS = [
         else if (force !== "play") { try { corePlayer.pause(); } catch (e) {} showToast("Paused"); }
       }
 
-      // |<< / >>| buttons: 5 seconds back / forward.
+      // |<< / >>| buttons: 10 seconds back / forward.
       // Going back: when less than 3 seconds would be left before the start, it jumps to the very start (and stays there).
       function seekBy(dir) {
         if (!activeChannel) return;
@@ -1393,15 +1405,15 @@ var HORIZONTAL_CATS = [
         }
         if (dir < 0) {
           if (cur <= 0.5) return;            // already at the start -> nothing happens
-          nt = cur - 5;
+          nt = cur - 10;
           if (nt < 3) nt = 0;                // almost at the start -> go to the very beginning
         } else {
-          nt = cur + 5;
+          nt = cur + 10;
           if (dur > 0 && nt > dur) nt = dur;
         }
         if (embedFrame) { ytSend("seekTo", [nt, true]); ytTime = nt; }
         else { try { corePlayer.currentTime = nt; } catch (e) {} }
-        showToast(dir < 0 ? "-5s" : "+5s");
+        showToast(dir < 0 ? "-10s" : "+10s");
       }
 
       // ---------- SUBTITLE CYCLE (HLS streams only) ----------
@@ -2050,7 +2062,7 @@ var HORIZONTAL_CATS = [
         if (keyMatches(key, e, "catPrev")) { e.preventDefault(); changeSection(-1); return; }
         if (keyMatches(key, e, "catNext")) { e.preventDefault(); changeSection(1); return; }
 
-        // Pause button: pause / play.  |<< and >>| buttons: 5 seconds back / forward
+        // Pause button: pause / play.  |<< and >>| buttons: 10 seconds back / forward
         if (keyMatches(key, e, "pause")) { e.preventDefault(); if (!e.repeat) { togglePause(); } return; }
         if (keyMatches(key, e, "play")) { e.preventDefault(); togglePause("play"); return; }
         if (keyMatches(key, e, "seekBack")) { e.preventDefault(); seekBy(-1); return; }
